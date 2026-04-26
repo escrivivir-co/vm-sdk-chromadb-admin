@@ -16,7 +16,7 @@ let embeddingPipelinePromise: Promise<any> | null = null
 let embeddingFunctionSingleton: LocalDefaultEmbeddingFunction | null = null
 
 function resolveModelCacheDir() {
-  return process.env.VECTOR_MACHINE_MODEL_CACHE || path.resolve(process.cwd(), '..', '.model-cache')
+  return process.env.VECTOR_MACHINE_MODEL_CACHE || path.resolve(process.cwd(), '..', 'VectorMachineSDK', '.model-cache')
 }
 
 async function getEmbeddingPipeline() {

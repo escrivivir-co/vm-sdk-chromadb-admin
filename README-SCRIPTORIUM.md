@@ -4,7 +4,9 @@
 
 ## Arquitectura del Submódulo
 
-`chromadb-admin-main` es una aplicación **Next.js + React + TypeScript** que actúa como interfaz de administración para colecciones de Chroma usadas por `VectorMachineSDK`.
+`VectorMachineUI` es una aplicación **Next.js + React + TypeScript** que actúa como interfaz de administración para colecciones de Chroma usadas por `VectorMachineSDK`.
+
+Desde 2026-04-26 vive como submódulo raíz del Scriptorium (`VectorMachineUI/`), separado del core vectorial para poder operarse y versionarse como pieza propia del workspace.
 
 ### Capas principales
 
@@ -72,7 +74,7 @@ Este submódulo diverge del upstream `flanker/chromadb-admin` en los siguientes 
    - modelo: `Xenova/all-MiniLM-L6-v2`
    - `pooling: 'mean'`
    - `normalize: true`
-   - cache: `.model-cache`
+   - cache: `VectorMachineSDK/.model-cache`
 
 4. **Fallback a providers externos**
    - `Embedding Model URL` y `Embedding Model Name` se conservan como modo opcional para LM Studio / Ollama / OpenAI-compatible APIs
@@ -97,7 +99,7 @@ En la práctica, para los corpus actuales del workspace, eso significa:
 
 - Se asume que las colecciones objetivo ya existen y fueron ingeridas con el pipeline de `VectorMachineSDK`.
 - No hay todavía test E2E automatizado del flujo UI → API → Chroma.
-- La integración como plugin/submódulo del Scriptorium se documenta aquí, pero **no** se ha cableado aún al sistema de plugins; eso lo hará otro agente.
+- La integración del Scriptorium se resuelve bajo el plugin existente `vector-machine`; en v1 no hay bridge dedicado solo para la UI.
 - El soporte de autenticación actual cubre los casos básicos del admin, pero puede requerir adaptación si el despliegue remoto de Chroma usa cabeceras no estándar.
 
 ## Estado actual
