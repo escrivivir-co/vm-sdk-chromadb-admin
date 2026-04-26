@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { getConfig } from '@/lib/client/localstorage'
 
-import type { AppConfig, Collection, QueryResult } from '@/lib/types'
+import type { AppConfig, Collection, QueryMode, QueryResult } from '@/lib/types'
 
 export function useGetConfig() {
   return useQuery({
@@ -39,9 +39,15 @@ export function useGetCollections(config?: AppConfig) {
   })
 }
 
-export function useGetCollectionRecords(config?: AppConfig, collectionName?: string, page?: number, query?: string) {
+export function useGetCollectionRecords(
+  config?: AppConfig,
+  collectionName?: string,
+  page?: number,
+  query?: string,
+  queryMode: QueryMode = 'vector'
+) {
   return useQuery({
-    queryKey: ['collections', collectionName, 'records', query, page],
+    queryKey: ['collections', collectionName, 'records', query, queryMode, page],
     queryFn: async (): Promise<QueryResult> => {
       if (query === undefined || query === '') {
         const response = await fetch(
@@ -53,7 +59,10 @@ export function useGetCollectionRecords(config?: AppConfig, collectionName?: str
           `/api/collections/${collectionName}/records?connectionString=${config?.connectionString}&tenant=${config?.tenant}&database=${config?.database}&authType=${config?.authType}${authParamsString(config)}`,
           {
             method: 'POST',
-            body: JSON.stringify({ query: query }),
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ query: query, mode: queryMode }),
           }
         )
         return response.json()

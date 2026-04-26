@@ -5,7 +5,7 @@ import { modals } from '@mantine/modals'
 import { ActionIcon, Menu } from '@mantine/core'
 
 import { useDeleteRecord } from '@/lib/client/query'
-import { currentPageAtom, queryAtom } from '@/components/RecordPage/atom'
+import { currentPageAtom, queryAtom, queryModeAtom } from '@/components/RecordPage/atom'
 
 const RecordRowActionMenu = ({
   embedding,
@@ -17,10 +17,12 @@ const RecordRowActionMenu = ({
   collectionName: string
 }) => {
   const setQuery = useSetAtom(queryAtom)
+  const setQueryMode = useSetAtom(queryModeAtom)
   const setCurrentPage = useSetAtom(currentPageAtom)
   const deleteRecordMutation = useDeleteRecord(collectionName)
 
   const queryMenuItemClicked = () => {
+    setQueryMode('vector')
     setQuery(embedding)
     setCurrentPage(1)
   }

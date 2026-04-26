@@ -11,6 +11,7 @@
     "generate-mock-data": "node script/generate_mock_data.js"
   },
   "dependencies": {
+    "@chroma-core/default-embed": "^0.1.9",
     "@mantine/core": "^7.17.8",
     "@mantine/hooks": "^7.17.8",
     "@mantine/modals": "^7.17.8",
@@ -21,8 +22,7 @@
     "@types/react-dom": "18.3.0",
     "@xenova/transformers": "^2.17.1",
     "autoprefixer": "10.4.19",
-    "chromadb": "^2.0.1",
-    "chromadb-default-embed": "^2.13.2",
+    "chromadb": "^3.4.3",
     "jotai": "^2.8.0",
     "next": "14.2.3",
     "openai": "^4.40.1",

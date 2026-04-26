@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server'
 
 import { extractAuth, extractConnectionString, extractDatabase, extractTenant } from '@/lib/server/params'
-import { countRecord, fetchRecords, queryRecords, queryRecordsText, deleteRecord } from '@/lib/server/db'
+import {
+  countRecord,
+  fetchRecords,
+  queryRecordById,
+  queryRecords,
+  queryRecordsText,
+  deleteRecord,
+} from '@/lib/server/db'
 
 // without query embeddings
 export async function GET(request: Request, { params }: { params: { collectionName: string } }) {
@@ -41,13 +48,32 @@ export async function POST(request: Request, { params }: { params: { collectionN
   const database = extractDatabase(request)
 
   try {
-    if (Array.isArray(queryInput)) {
-      const data = await queryRecords(connectionString, auth, params.collectionName, queryInput, tenant, database)
+    if (queryInput.kind === 'vector') {
+      const data = await queryRecords(connectionString, auth, params.collectionName, queryInput.value, tenant, database)
+      return NextResponse.json({
+        records: data,
+      })
+    } else if (queryInput.kind === 'id') {
+      const data = await queryRecordById(
+        connectionString,
+        auth,
+        params.collectionName,
+        queryInput.value,
+        tenant,
+        database
+      )
       return NextResponse.json({
         records: data,
       })
     } else {
-      const data = await queryRecordsText(connectionString, auth, params.collectionName, queryInput, tenant, database)
+      const data = await queryRecordsText(
+        connectionString,
+        auth,
+        params.collectionName,
+        queryInput.value,
+        tenant,
+        database
+      )
       return NextResponse.json({
         records: data,
       })
@@ -84,28 +110,33 @@ function extractPage(request: Request) {
   return parseInt(searchParams.get('page') || '1', 10)
 }
 
-async function extractQuery(request: Request): Promise<number[] | string> {
+type ParsedQuery = { kind: 'vector'; value: number[] } | { kind: 'id'; value: string } | { kind: 'text'; value: string }
+
+async function extractQuery(request: Request): Promise<ParsedQuery> {
   const res = await request.json()
   const query = res.query
+  const mode = res.mode
+
+  if (mode === 'text' && typeof query === 'string') {
+    return { kind: 'text', value: query }
+  }
 
   if (typeof query === 'string') {
-    // Check if the string contains commas, indicating it might be a list of floats
     if (query.includes(',')) {
       try {
-        return query.split(',').map((item: string) => parseFloat(item))
+        return {
+          kind: 'vector',
+          value: query.split(',').map((item: string) => parseFloat(item.trim())),
+        }
       } catch (error) {
-        // If parsing fails, return the original string
-        return query
+        return { kind: 'id', value: query }
       }
     } else {
-      // If it's a single string without commas, return it as is
-      return query
+      return { kind: 'id', value: query }
     }
   } else if (Array.isArray(query)) {
-    // If it's already an array, assume it's a list of numbers and return it
-    return query
+    return { kind: 'vector', value: query }
   } else {
-    // If it's neither a string nor an array, throw an error
     throw new Error('Invalid query format')
   }
 }

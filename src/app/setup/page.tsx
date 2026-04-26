@@ -109,16 +109,16 @@ export default function SetupPage() {
           onChange={e => setDatabase(e.currentTarget.value)}
         />
         <TextInput
-          label="Embedding Model URL (Optional)"
-          description="Supports full endpoint or base URL. LM Studio: http://localhost:1234/v1/embeddings | Ollama (OpenAI mode): http://localhost:11434/v1 | Ollama (native): http://localhost:11434/api/embeddings"
+          label="Embedding Model URL (Optional — only for external providers)"
+          description="Supports full endpoint or base URL. LM Studio: http://localhost:1234/v1/embeddings | Ollama (OpenAI mode): http://localhost:11434/v1 | Ollama (native): http://localhost:11434/api/embeddings. If empty, the admin uses the local all-MiniLM-L6-v2 embedding function automatically."
           placeholder="http://localhost:1234/v1/embeddings"
           value={embeddingModelUrl}
           onChange={e => setEmbeddingModelUrl(e.currentTarget.value)}
           mt="md"
         />
         <TextInput
-          label="Embedding Model (Optional)"
-          description="Model name, e.g.: text-embedding-3-small (OpenAI/LM Studio) or llama2 (Ollama)"
+          label="Embedding Model Name (Optional — used only with provider URL)"
+          description="Model name, e.g.: text-embedding-3-small (OpenAI/LM Studio) or llama2 (Ollama). Ignored when using the local embedding function."
           placeholder="text-embedding-3-small"
           value={embeddingModel}
           onChange={e => setEmbeddingModel(e.currentTarget.value)}

@@ -1,50 +1,56 @@
-import { ChromaClient, DefaultEmbeddingFunction } from 'chromadb'
+import { getLocalDefaultEmbeddingFunction } from './embedding/localDefaultEmbedding'
+import { createChromaClient, type Auth } from './chroma'
 
-enum IncludeEnum {
-  Documents = 'documents',
-  Embeddings = 'embeddings',
-  Metadatas = 'metadatas',
-  Distances = 'distances',
+import type { Metadata } from 'chromadb'
+
+const RECORD_INCLUDE = ['documents', 'embeddings', 'metadatas'] as const
+const QUERY_INCLUDE = ['documents', 'embeddings', 'metadatas', 'distances'] as const
+const PAGE_SIZE = 20
+const QUERY_K = 10
+
+type QueryErrorResponse = {
+  error?: string
 }
 
-type Auth = {
-  authType: string
-  token: string
-  username: string
-  password: string
+type ChromaClientInstance = Awaited<ReturnType<typeof createChromaClient>>
+
+type RecordRow = {
+  id: string
+  document: string
+  embedding: number[]
+  metadata: Metadata
 }
 
-function formatAuth(auth: Auth) {
-  if (auth.authType === 'token') {
-    return {
-      provider: 'token',
-      credentials: auth.token,
-    }
-  } else if (auth.authType === 'basic') {
-    return {
-      provider: 'basic',
-      credentials: {
-        username: auth.username,
-        password: auth.password,
-      },
-    }
+function getEmbeddingFunction() {
+  return getLocalDefaultEmbeddingFunction()
+}
+
+function getCollection(client: ChromaClientInstance, collectionName: string) {
+  return client.getCollection({
+    name: collectionName,
+    embeddingFunction: getEmbeddingFunction(),
+  })
+}
+
+function getErrorMessage(response: unknown) {
+  if (
+    response &&
+    typeof response === 'object' &&
+    'error' in response &&
+    typeof (response as QueryErrorResponse).error === 'string'
+  ) {
+    return (response as QueryErrorResponse).error as string
   }
+
+  return null
 }
 
 export async function fetchCollections(connectionString: string, auth: Auth, tenant: string, database: string) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
-
+  const client = await createChromaClient(connectionString, auth, tenant, database)
   const collections = await client.listCollections()
 
-  return collections
+  return collections.map((collection: { name: string }) => collection.name)
 }
-
-const PAGE_SIZE = 20
 
 export async function fetchRecords(
   connectionString: string,
@@ -54,34 +60,21 @@ export async function fetchRecords(
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
-
-  const embeddingFunction = new DefaultEmbeddingFunction()
-  const collection = await client.getCollection({ name: collectionName, embeddingFunction: embeddingFunction })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const collection = await getCollection(client, collectionName)
 
   const response = await collection.get({
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
-    include: [IncludeEnum.Documents, IncludeEnum.Embeddings, IncludeEnum.Metadatas],
+    include: [...RECORD_INCLUDE],
   })
 
-  return response.ids.map((id, index) => ({
+  return response.ids.map((id: string, index: number) => ({
     id,
-    document: response.documents[index],
-    metadata: response.metadatas[index],
-    embedding: response.embeddings?.[index],
+    document: response.documents[index] ?? '',
+    metadata: response.metadatas[index] ?? {},
+    embedding: response.embeddings?.[index] ?? [],
   }))
-}
-
-const QUERY_K = 10
-
-type queryErrorResponse = {
-  error: string
 }
 
 export async function queryRecords(
@@ -92,67 +85,52 @@ export async function queryRecords(
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
-
-  const embeddingFunction = new DefaultEmbeddingFunction()
-  const collection = await client.getCollection({ name: collectionName, embeddingFunction: embeddingFunction })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const collection = await getCollection(client, collectionName)
 
   const response = await collection.query({
-    queryEmbeddings: queryEmbeddings,
+    queryEmbeddings: [queryEmbeddings],
     nResults: QUERY_K,
-    include: [IncludeEnum.Documents, IncludeEnum.Embeddings, IncludeEnum.Metadatas, IncludeEnum.Distances],
+    include: [...QUERY_INCLUDE],
   })
 
-  if ((response as unknown as queryErrorResponse)['error'] != null) {
-    throw new Error((response as unknown as queryErrorResponse)['error'])
+  const errorMessage = getErrorMessage(response)
+  if (errorMessage) {
+    throw new Error(errorMessage)
   }
 
-  return response.ids[0].map((id, index) => ({
+  const ids = response.ids[0] ?? []
+
+  return ids.map((id: string, index: number) => ({
     id,
-    document: response.documents[0][index],
-    metadata: response.metadatas[0][index],
-    embedding: response.embeddings?.[0][index],
-    distance: response.distances?.[0][index],
+    document: response.documents[0][index] ?? '',
+    metadata: response.metadatas[0][index] ?? {},
+    embedding: response.embeddings?.[0][index] ?? [],
+    distance: response.distances?.[0][index] ?? 0,
   }))
 }
 
-// src/lib/server/db.ts
-
-export async function queryRecordsText(
+export async function queryRecordById(
   connectionString: string,
   auth: Auth,
   collectionName: string,
-  queryTexts: string,
+  recordId: string,
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
-
-  const embeddingFunction = new DefaultEmbeddingFunction()
-  const collection = await client.getCollection({ name: collectionName, embeddingFunction: embeddingFunction })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const collection = await getCollection(client, collectionName)
 
   const response = await collection.get({
-    ids: [queryTexts],
-    include: [IncludeEnum.Documents, IncludeEnum.Embeddings, IncludeEnum.Metadatas],
+    ids: [recordId],
+    include: [...RECORD_INCLUDE],
   })
 
-  if ((response as unknown as queryErrorResponse)['error'] != null) {
-    throw new Error((response as unknown as queryErrorResponse)['error'])
+  const errorMessage = getErrorMessage(response)
+  if (errorMessage) {
+    throw new Error(errorMessage)
   }
 
-  console.log(response)
-
-  // Check if the response is empty
   if (response.ids.length === 0) {
     throw new Error('RecordNotFound')
   }
@@ -160,12 +138,45 @@ export async function queryRecordsText(
   return [
     {
       id: response.ids[0],
-      document: response.documents[0],
-      metadata: response.metadatas[0],
-      embedding: response.embeddings?.[0],
+      document: response.documents[0] ?? '',
+      metadata: response.metadatas[0] ?? {},
+      embedding: response.embeddings?.[0] ?? [],
       distance: 0,
     },
   ]
+}
+
+export async function queryRecordsText(
+  connectionString: string,
+  auth: Auth,
+  collectionName: string,
+  queryText: string,
+  tenant: string,
+  database: string
+) {
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const collection = await getCollection(client, collectionName)
+
+  const response = await collection.query({
+    queryTexts: [queryText],
+    nResults: QUERY_K,
+    include: [...QUERY_INCLUDE],
+  })
+
+  const errorMessage = getErrorMessage(response)
+  if (errorMessage) {
+    throw new Error(errorMessage)
+  }
+
+  const ids = response.ids[0] ?? []
+
+  return ids.map((id: string, index: number) => ({
+    id,
+    document: response.documents[0][index] ?? '',
+    metadata: response.metadatas[0][index] ?? {},
+    embedding: response.embeddings?.[0][index] ?? [],
+    distance: response.distances?.[0][index] ?? 0,
+  }))
 }
 
 export async function countRecord(
@@ -175,15 +186,8 @@ export async function countRecord(
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
-
-  const embeddingFunction = new DefaultEmbeddingFunction()
-  const collection = await client.getCollection({ name: collectionName, embeddingFunction: embeddingFunction })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const collection = await getCollection(client, collectionName)
 
   return await collection.count()
 }
@@ -196,15 +200,8 @@ export async function deleteRecord(
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
-
-  const embeddingFunction = new DefaultEmbeddingFunction()
-  const collection = await client.getCollection({ name: collectionName, embeddingFunction: embeddingFunction })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const collection = await getCollection(client, collectionName)
 
   await collection.delete({ ids: [recordId] })
 
@@ -218,12 +215,7 @@ export async function deleteCollection(
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
 
   await client.deleteCollection({ name: collectionName })
 
@@ -238,40 +230,46 @@ export async function updateCollection(
   tenant: string,
   database: string
 ) {
-  const client = new ChromaClient({
-    path: connectionString,
-    auth: formatAuth(auth),
-    database: database,
-    tenant: tenant,
-  })
+  const client = await createChromaClient(connectionString, auth, tenant, database)
+  const embeddingFunction = getEmbeddingFunction()
+  const oldCollection = await getCollection(client, oldName)
+  const { embeddingFunction: _ignoredEmbeddingFunction, ...collectionConfiguration } =
+    (oldCollection.configuration as Record<string, unknown>) || {}
 
-  const embeddingFunction = new DefaultEmbeddingFunction()
-  const oldCollection = await client.getCollection({ name: oldName, embeddingFunction: embeddingFunction })
-
-  // Get all records from the old collection
   const records = await oldCollection.get({
-    include: [IncludeEnum.Documents, IncludeEnum.Embeddings, IncludeEnum.Metadatas],
+    include: [...RECORD_INCLUDE],
   })
 
-  // Create new collection with new name
-  const newCollection = await client.createCollection({ name: newName, embeddingFunction: embeddingFunction })
+  const newCollection = await client.createCollection({
+    name: newName,
+    embeddingFunction,
+    configuration: collectionConfiguration as never,
+    metadata: oldCollection.metadata,
+  })
 
-  // Add all records to new collection
   if (records.ids.length > 0) {
-    // Filter out any null values
-    const validDocuments = records.documents?.filter((doc): doc is string => doc !== null) || []
-    const validEmbeddings = records.embeddings?.filter((emb): emb is number[] => emb !== null) || []
-    const validMetadatas = records.metadatas?.filter((meta): meta is Record<string, any> => meta !== null) || []
+    const validRows = records.ids
+      .map((id: string, index: number) => ({
+        id,
+        document: records.documents?.[index] ?? null,
+        embedding: records.embeddings?.[index] ?? null,
+        metadata: records.metadatas?.[index] ?? null,
+      }))
+      .filter(
+        (row): row is RecordRow =>
+          typeof row.document === 'string' && Array.isArray(row.embedding) && row.metadata != null
+      )
 
-    await newCollection.add({
-      ids: records.ids,
-      documents: validDocuments,
-      embeddings: validEmbeddings,
-      metadatas: validMetadatas,
-    })
+    if (validRows.length > 0) {
+      await newCollection.add({
+        ids: validRows.map((row: RecordRow) => row.id),
+        documents: validRows.map((row: RecordRow) => row.document),
+        embeddings: validRows.map((row: RecordRow) => row.embedding),
+        metadatas: validRows.map((row: RecordRow) => row.metadata),
+      })
+    }
   }
 
-  // Delete old collection
   await client.deleteCollection({ name: oldName })
 
   return { success: true, newName }

@@ -11,6 +11,8 @@ export type AppConfig = {
   embeddingModel: string
 }
 
+export type QueryMode = 'vector' | 'text'
+
 export type Collection = string
 
 export type Record = {

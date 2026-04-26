@@ -16,16 +16,17 @@ import {
 } from '@mantine/core'
 
 import { useGetEmbedding, useGetConfig } from '@/lib/client/query'
-import { currentPageAtom, queryAtom } from '@/components/RecordPage/atom'
+import { currentPageAtom, queryAtom, queryModeAtom } from '@/components/RecordPage/atom'
 
 const SearchPanel = () => {
   const [query, setQuery] = useAtom(queryAtom)
+  const setGlobalQueryMode = useSetAtom(queryModeAtom)
   const setCurrentPage = useSetAtom(currentPageAtom)
   const { data: config } = useGetConfig()
 
   const [queryValue, setQueryValue] = useState(query)
   const [queryMode, setQueryMode] = useState<'vector' | 'text'>('vector')
-  const [embeddingInfo, setEmbeddingInfo] = useState<{ dimension: number; text: string } | null>(null)
+  const [embeddingInfo, setEmbeddingInfo] = useState<{ dimension?: number; text: string } | null>(null)
 
   const getEmbeddingMutation = useGetEmbedding()
 
@@ -37,12 +38,14 @@ const SearchPanel = () => {
   }, [query, queryMode, embeddingInfo])
 
   const queryButtonClicked = () => {
+    setGlobalQueryMode('vector')
     setQuery(queryValue)
     setCurrentPage(1)
   }
 
   const clearButtonClicked = () => {
     setQueryValue('')
+    setGlobalQueryMode('vector')
     setQuery('')
     setCurrentPage(1)
     setEmbeddingInfo(null)
@@ -59,10 +62,16 @@ const SearchPanel = () => {
     }
 
     if (!config?.embeddingModelUrl) {
+      const originalText = queryValue.trim()
+      setEmbeddingInfo({ text: originalText })
+      setGlobalQueryMode('text')
+      setQuery(originalText)
+      setCurrentPage(1)
+
       notifications.show({
-        title: 'Error',
-        message: 'Please configure Embedding Model URL in settings first',
-        color: 'red',
+        title: 'Text query submitted',
+        message: 'Using the collection embedding function configured in the admin backend.',
+        color: 'green',
       })
       return
     }
@@ -80,6 +89,7 @@ const SearchPanel = () => {
 
       // Set embedding vector as query condition (not displayed in input box)
       const embeddingString = result.embedding.join(', ')
+      setGlobalQueryMode('vector')
       setQuery(embeddingString)
       setCurrentPage(1)
 
@@ -122,7 +132,7 @@ const SearchPanel = () => {
             <Badge color="blue" variant="light">
               Query: &quot;
               {embeddingInfo.text.length > 20 ? embeddingInfo.text.substring(0, 20) + '...' : embeddingInfo.text}&quot;
-              (dim: {embeddingInfo.dimension})
+              {embeddingInfo.dimension ? ` (dim: ${embeddingInfo.dimension})` : ''}
             </Badge>
           )}
         </Group>
@@ -159,7 +169,7 @@ const SearchPanel = () => {
             </Grid.Col>
             <Grid.Col span="auto">
               <Textarea
-                placeholder="Enter text to query, will be automatically converted to embedding vector for search"
+                placeholder="Enter text to query. With no provider URL configured, the backend will use the local collection embedding function."
                 value={queryValue}
                 onChange={e => setQueryValue(e.currentTarget.value)}
                 minRows={3}
@@ -171,7 +181,7 @@ const SearchPanel = () => {
                 variant="filled"
                 onClick={testTextQueryClicked}
                 loading={getEmbeddingMutation.isPending}
-                disabled={!config?.embeddingModelUrl}
+                disabled={!queryValue.trim() || getEmbeddingMutation.isPending}
               >
                 {getEmbeddingMutation.isPending && <Loader size="xs" mr="xs" />}
                 Test Query
